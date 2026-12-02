@@ -50,9 +50,19 @@ public class Main {
                 double amount = Double.parseDouble(f.get("amount"));
                 if (amount <= 0) throw new IllegalArgumentException("Amount must be more than 0");
                 String cat = f.getOrDefault("category", "Other"), note = f.getOrDefault("note", "");
-                wallet.add(f.get("type").equals("income")
+                Transaction t = f.get("type").equals("income")
                     ? new Income(amount, cat, note, LocalDate.now())
-                    : new Expense(amount, cat, note, LocalDate.now()));
+                    : new Expense(amount, cat, note, LocalDate.now());
+                String ev = f.getOrDefault("eventId", "");
+                if (!ev.isEmpty()) t.setEventId(Integer.parseInt(ev));
+                wallet.add(t);
+            } else if (method.equals("POST") && path.equals("/api/events")) {
+                wallet.addEvent(new Event(f.get("name"), f.get("type"),
+                    Double.parseDouble(f.get("target")), LocalDate.parse(f.get("date"))));
+            } else if (method.equals("POST") && path.equals("/api/events/save")) {
+                wallet.addSavings(Integer.parseInt(f.get("id")), Double.parseDouble(f.get("amount")));
+            } else if (method.equals("DELETE") && path.equals("/api/events")) {
+                wallet.removeEvent(Integer.parseInt(f.get("id")));
             } else if (method.equals("POST") && path.equals("/api/budget")) {
                 wallet.setBudget(Double.parseDouble(f.get("amount")));
             } else if (method.equals("DELETE") && path.equals("/api/transactions")) {

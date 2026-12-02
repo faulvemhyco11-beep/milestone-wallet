@@ -7,6 +7,7 @@ public abstract class Transaction {
     private final double amount;
     private final String category, note;
     private final LocalDate date;
+    private int eventId;  // 0 = not tagged to any event
 
     protected Transaction(double amount, String category, String note, LocalDate date) {
         this.id = ++counter;
@@ -24,6 +25,9 @@ public abstract class Transaction {
     public String getNote() { return note; }
     public LocalDate getDate() { return date; }
 
+    public int getEventId() { return eventId; }
+    public void setEventId(int eventId) { this.eventId = eventId; }
+
     public static String esc(String s) {
         return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
     }
@@ -31,6 +35,6 @@ public abstract class Transaction {
     public String toJson() {
         return "{\"id\":" + id + ",\"type\":\"" + getType() + "\",\"amount\":" + amount
             + ",\"category\":\"" + esc(category) + "\",\"note\":\"" + esc(note)
-            + "\",\"date\":\"" + date + "\"}";
+            + "\",\"date\":\"" + date + "\",\"eventId\":" + eventId + "}";
     }
 }

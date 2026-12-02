@@ -30,7 +30,7 @@ h2{font-size:1.05rem;margin-bottom:16px}
 .chip{font-size:.8rem;padding:5px 12px;border-radius:99px;background:var(--soft);color:var(--mute);font-weight:600}
 .chip.hit{background:#fff1d6;color:#a16207}.chip.over{background:#ffe3e4;color:#b42318}
 .stack{display:grid;gap:12px}.inline{display:flex;gap:10px}
-input[type=number],input[type=text],input[type=password],select{width:100%;padding:13px 14px;border:1.5px solid var(--fb);border-radius:14px;font:inherit;background:var(--field);color:var(--ink)}
+input[type=number],input[type=text],input[type=password],input[type=date],select{width:100%;padding:13px 14px;border:1.5px solid var(--fb);border-radius:14px;font:inherit;background:var(--field);color:var(--ink)}
 input:focus,select:focus,.btn:focus-visible,.icon:focus-visible,.tabs button:focus-visible{outline:3px solid var(--g3);border-color:var(--g2)}
 .btn{background:linear-gradient(135deg,#047857,#059669);color:#fff;border:0;border-radius:14px;padding:13px 20px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
 .btn.ghost{background:var(--soft);color:var(--accent)}.full{width:100%}
@@ -59,9 +59,15 @@ input:focus,select:focus,.btn:focus-visible,.icon:focus-visible,.tabs button:foc
   .grid{grid-template-columns:1fr;padding-bottom:100px}.hero{padding-bottom:80px}.card{padding:20px}
   .ring-row{flex-direction:column;align-items:flex-start}.chart{flex-direction:column;align-items:stretch}.donut{align-self:center}
   .card{display:none}
-  body[data-view=home] .v-home,body[data-view=add] .v-add,body[data-view=goals] .v-goals,body[data-view=profile] .v-profile{display:block}
-  .tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);box-shadow:0 -6px 24px var(--sh);padding:8px 8px calc(8px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
+  body[data-view=home] .v-home,body[data-view=add] .v-add,body[data-view=events] .v-events,body[data-view=goals] .v-goals,body[data-view=profile] .v-profile{display:block}
+  .tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);box-shadow:0 -6px 24px var(--sh);padding:8px 8px calc(8px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
   .tabs button{border:0;background:none;color:var(--mute);font:inherit;font-size:1.3rem;display:grid;justify-items:center;padding:6px;border-radius:14px;cursor:pointer}
   .tabs button span{font-size:.7rem;font-weight:600}.tabs button.on{color:var(--accent);background:var(--soft)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.evform{grid-template-columns:repeat(2,1fr)}.evform .btn{grid-column:1/-1}
+.events{display:grid;gap:14px;margin-top:20px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.ev{border:1px solid var(--line);border-radius:18px;padding:16px}.ev h3{font-size:1rem}.ev small{color:var(--mute)}
+.evh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:12px}
+.ev .row{display:flex;gap:8px;margin-top:12px}.ev .row input{flex:1;min-width:0}
+@media(max-width:760px){.evform{grid-template-columns:1fr}}

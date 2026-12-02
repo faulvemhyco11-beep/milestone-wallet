@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id), $$ = s => document.querySelectorAll(s);
 const peso = n => '₱' + Number(n).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let evMap = {};
 const HDR = {'Content-Type': 'application/x-www-form-urlencoded'};
 const COLORS = ['#047857', '#10b981', '#6ee7b7', '#0d9488', '#84cc16', '#f59e0b', '#38bdf8', '#a3a3a3'];
 const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#6ee7b7"/><path d="M7 24h6v-6h6v-6h6" fill="none" stroke="#064e3b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="7.5" r="2.5" fill="#064e3b"/></svg>';
@@ -69,14 +70,47 @@ function render(d) {
     `<div class="ms"><div><span>Save ${peso(m.target)}</span><span>${m.reached ? 'Reached' : m.percent + '%'}</span></div>
      <div class="meter"><i style="width:${m.percent}%"></i></div></div>`).join('');
   chart(d.categories);
+  renderEvents(d.events);
   $('txList').innerHTML = d.transactions.length ? d.transactions.map(t =>
     `<li><span class="dot ${t.type}">${t.type === 'income' ? '+' : '−'}</span>
-     <span class="info"><b>${esc(t.note || t.category)}</b><small>${esc(t.category)} · ${t.date}</small></span>
+     <span class="info"><b>${esc(t.note || t.category)}</b><small>${esc(t.category)} · ${t.date}${t.eventId && evMap[t.eventId] ? ' · ' + esc(evMap[t.eventId]) : ''}</small></span>
      <span class="amt ${t.type}">${t.type === 'income' ? '+' : '−'}${peso(t.amount)}</span>
      <button class="del" aria-label="Delete transaction" data-id="${t.id}">×</button></li>`).join('')
     : '<li class="empty">No transactions yet. Add your first one.</li>';
 }
 
+function renderEvents(evs) {
+  evMap = Object.fromEntries(evs.map(e => [e.id, e.name]));
+  const sel = $('eventSel'), cur = sel.value;
+  sel.innerHTML = '<option value="">No event</option>' + evs.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  sel.value = cur;
+  $('eventList').innerHTML = evs.length ? evs.map(e => {
+    const when = e.daysLeft < 0 ? 'Date passed' : e.daysLeft === 0 ? 'Today' : e.daysLeft + ' days left';
+    return `<div class="ev"><div class="evh"><div><h3>${esc(e.name)}</h3><small>${esc(e.type)} · ${e.date} · ${when}</small></div>
+      <button class="del" aria-label="Delete event" data-evdel="${e.id}">×</button></div>
+      <div class="ms"><div><span>Saved ${peso(e.saved)}</span><span>${e.reached ? 'Reached' : e.percent + '%'}</span></div>
+      <div class="meter"><i style="width:${e.percent}%"></i></div></div>
+      <small>Goal ${peso(e.target)} · Spent on this event ${peso(e.spent)}</small>
+      <form class="row" data-evsave="${e.id}"><input type="number" step="0.01" min="0.01" placeholder="Add savings (₱)" aria-label="Savings amount" required><button class="btn ghost">Add</button></form></div>`;
+  }).join('') : '<p class="empty">No events yet. Add one like Christmas or a trip.</p>';
+}
+$('eventForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  if (!f.get('name').trim()) {
+    if (f.get('type') === 'Custom') { toast('Type a name for your custom event'); return; }
+    f.set('name', f.get('type'));
+  }
+  if (await api('/api/events', 'POST', f)) { e.target.reset(); toast('Event added'); }
+};
+$('eventList').onsubmit = async e => {
+  e.preventDefault();
+  if (await api('/api/events/save', 'POST', {id: e.target.dataset.evsave, amount: e.target.elements[0].value})) toast('Savings added');
+};
+$('eventList').onclick = async e => {
+  const id = e.target.dataset.evdel;
+  if (id && confirm('Delete this event? Expenses tagged to it stay in your list.') && await api('/api/events?id=' + id, 'DELETE')) toast('Event deleted');
+};
 $('txForm').onsubmit = async e => {
   e.preventDefault();
   if (await api('/api/transactions', 'POST', new FormData(e.target))) { e.target.reset(); toast('Transaction saved'); go('home'); }

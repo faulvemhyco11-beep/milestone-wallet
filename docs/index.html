@@ -70,6 +70,7 @@
         <option>Food</option><option>Transport</option><option>Bills</option><option>Shopping</option>
         <option>Health</option><option>Salary</option><option>Allowance</option><option>Other</option>
       </select>
+      <select name="eventId" id="eventSel" aria-label="Event"><option value="">No event</option></select>
       <input type="text" name="note" maxlength="60" placeholder="Note (optional)">
       <button class="btn">Save transaction</button>
     </form>
@@ -78,6 +79,21 @@
   <section class="card v-home wide">
     <h2>Spending by category</h2>
     <div id="chartBox" class="chart"></div>
+  </section>
+
+  <section class="card v-events wide">
+    <h2>Events</h2>
+    <form id="eventForm" class="stack evform">
+      <select name="type" aria-label="Event type">
+        <option>Christmas</option><option>Birthday</option><option>Valentine's Day</option>
+        <option>Anniversary</option><option>Travel</option><option>Emergency Fund</option><option>Custom</option>
+      </select>
+      <input type="text" name="name" maxlength="40" placeholder="Event name (needed for Custom)">
+      <input type="number" name="target" step="0.01" min="1" placeholder="Target amount (₱)" required>
+      <input type="date" name="date" aria-label="Event date" required>
+      <button class="btn">Add event</button>
+    </form>
+    <div id="eventList" class="events"></div>
   </section>
 
   <section class="card v-goals">
@@ -103,6 +119,7 @@
 <nav class="tabs" aria-label="Main">
   <button data-go="home" class="on">⌂<span>Home</span></button>
   <button data-go="add">＋<span>Add</span></button>
+  <button data-go="events">★<span>Events</span></button>
   <button data-go="goals">◎<span>Goals</span></button>
   <button data-go="profile">☺<span>Profile</span></button>
 </nav>
