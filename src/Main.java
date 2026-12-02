@@ -59,10 +59,23 @@ public class Main {
             } else if (method.equals("POST") && path.equals("/api/events")) {
                 wallet.addEvent(new Event(f.get("name"), f.get("type"),
                     Double.parseDouble(f.get("target")), LocalDate.parse(f.get("date"))));
-            } else if (method.equals("POST") && path.equals("/api/events/save")) {
-                wallet.addSavings(Integer.parseInt(f.get("id")), Double.parseDouble(f.get("amount")));
+            } else if (method.equals("POST") && path.startsWith("/api/pocket/")) {
+                String act = path.substring("/api/pocket/".length());
+                int id = Integer.parseInt(f.getOrDefault("id", f.getOrDefault("from", "0")));
+                switch (act) {
+                    case "undo" -> wallet.undo(id);
+                    case "allocate" -> wallet.allocate(id, Double.parseDouble(f.get("amount")));
+                    case "return" -> wallet.giveBack(id, Double.parseDouble(f.get("amount")));
+                    case "transfer" -> wallet.transfer(id, Integer.parseInt(f.get("to")), Double.parseDouble(f.get("amount")));
+                    case "spend" -> wallet.spend(id, Double.parseDouble(f.get("amount")),
+                        f.getOrDefault("category", "Other"), f.getOrDefault("note", ""));
+                    default -> throw new IllegalArgumentException("Unknown action");
+                }
             } else if (method.equals("DELETE") && path.equals("/api/events")) {
                 wallet.removeEvent(Integer.parseInt(f.get("id")));
+            } else if (method.equals("POST") && path.equals("/api/transactions/edit")) {
+                wallet.edit(Integer.parseInt(f.get("id")), Double.parseDouble(f.get("amount")),
+                    f.getOrDefault("category", ""), f.getOrDefault("note", ""));
             } else if (method.equals("POST") && path.equals("/api/budget")) {
                 wallet.setBudget(Double.parseDouble(f.get("amount")));
             } else if (method.equals("DELETE") && path.equals("/api/transactions")) {

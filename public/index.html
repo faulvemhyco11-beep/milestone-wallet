@@ -37,10 +37,12 @@
   <div class="pills">
     <div class="pill"><small>Income</small><b id="income">₱0.00</b></div>
     <div class="pill"><small>Expenses</small><b id="expense">₱0.00</b></div>
+      <div class="pill"><small>In pockets</small><b id="pockets">₱0.00</b></div>
   </div>
 </div></header>
 
 <main class="wrap grid">
+  <section id="reminders" class="card v-home v-events wide" hidden></section>
   <section class="card v-home">
     <h2>Monthly budget</h2>
     <div class="ring-row">
@@ -97,12 +99,25 @@
   </section>
 
   <section class="card v-goals">
+    <h2>Monthly report</h2>
+    <select id="rmonth" aria-label="Report month"></select>
+    <div id="report"></div>
+  </section>
+
+  <section class="card v-goals">
     <h2>Savings milestones</h2>
     <div id="savingsMs"></div>
   </section>
 
   <section class="card v-home">
-    <h2>Recent transactions</h2>
+    <h2>Transactions</h2>
+    <div class="filters">
+      <input type="search" id="fq" placeholder="Search notes or category" aria-label="Search transactions">
+      <select id="fcat" aria-label="Filter by category"><option value="">All categories</option><option>Food</option><option>Transport</option><option>Bills</option><option>Shopping</option><option>Health</option><option>Salary</option><option>Allowance</option><option>Other</option></select>
+      <select id="fev" aria-label="Filter by event"><option value="">All events</option></select>
+      <select id="fmonth" aria-label="Filter by month"><option value="">All months</option></select>
+    </div>
+    <p class="muted fline"><span id="fcount"></span><button id="fclear" class="link" hidden>Clear filters</button></p>
     <ul id="txList" class="list"></ul>
   </section>
 
