@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Milestone | Spend smart. Save more.</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('theme')||'light'</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="home">
+<section id="login" class="login">
+  <form id="loginForm" class="login-card stack">
+    <span class="logo big"></span>
+    <p class="name">Milestone</p>
+    <p class="muted">Spend smart. Save more.</p>
+    <input type="text" id="user" placeholder="Username" autocomplete="username" required>
+    <input type="password" id="pass" placeholder="Password" autocomplete="current-password" required>
+    <p id="loginErr" class="err" role="alert"></p>
+    <button class="btn">Log in</button>
+    <p class="muted hint">Demo account: demo / milestone123</p>
+  </form>
+</section>
+
+<div id="app" hidden>
+<header class="hero"><div class="wrap">
+  <div class="top">
+    <div class="brand"><span class="logo"></span><div>Milestone<small>Spend smart. Save more.</small></div></div>
+    <div class="actions">
+      <button id="themeBtn" class="icon" aria-label="Toggle dark mode"></button>
+      <button id="avatar" class="icon" aria-label="Profile"></button>
+    </div>
+  </div>
+  <p class="label">Total balance</p>
+  <h1 id="balance">₱0.00</h1>
+  <div class="pills">
+    <div class="pill"><small>Income</small><b id="income">₱0.00</b></div>
+    <div class="pill"><small>Expenses</small><b id="expense">₱0.00</b></div>
+  </div>
+</div></header>
+
+<main class="wrap grid">
+  <section class="card v-home">
+    <h2>Monthly budget</h2>
+    <div class="ring-row">
+      <svg class="ring" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="52" class="track"/>
+        <circle cx="60" cy="60" r="52" class="bar" id="ring" transform="rotate(-90 60 60)"/>
+        <text x="60" y="66" text-anchor="middle" id="ringText">0%</text>
+      </svg>
+      <div><p class="big" id="spent">₱0.00</p><p class="muted" id="left"></p></div>
+    </div>
+    <div id="budgetMs" class="chips"></div>
+    <form id="budgetForm" class="inline">
+      <input type="number" step="0.01" min="1" id="budgetInput" placeholder="New monthly budget" required>
+      <button class="btn ghost">Set budget</button>
+    </form>
+  </section>
+
+  <section class="card v-add">
+    <h2>Add transaction</h2>
+    <form id="txForm" class="stack">
+      <div class="toggle">
+        <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
+        <label><input type="radio" name="type" value="income"><span>Income</span></label>
+      </div>
+      <input type="number" name="amount" step="0.01" min="0.01" placeholder="Amount (₱)" required>
+      <select name="category" aria-label="Category">
+        <option>Food</option><option>Transport</option><option>Bills</option><option>Shopping</option>
+        <option>Health</option><option>Salary</option><option>Allowance</option><option>Other</option>
+      </select>
+      <input type="text" name="note" maxlength="60" placeholder="Note (optional)">
+      <button class="btn">Save transaction</button>
+    </form>
+  </section>
+
+  <section class="card v-home wide">
+    <h2>Spending by category</h2>
+    <div id="chartBox" class="chart"></div>
+  </section>
+
+  <section class="card v-goals">
+    <h2>Savings milestones</h2>
+    <div id="savingsMs"></div>
+  </section>
+
+  <section class="card v-home">
+    <h2>Recent transactions</h2>
+    <ul id="txList" class="list"></ul>
+  </section>
+
+  <section class="card v-profile">
+    <h2>Profile</h2>
+    <div class="profile">
+      <span class="icon big-av" id="pAvatar"></span>
+      <div><b id="pName"></b><p class="muted">Demo account</p></div>
+    </div>
+    <button id="logout" class="btn ghost full">Log out</button>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="Main">
+  <button data-go="home" class="on">⌂<span>Home</span></button>
+  <button data-go="add">＋<span>Add</span></button>
+  <button data-go="goals">◎<span>Goals</span></button>
+  <button data-go="profile">☺<span>Profile</span></button>
+</nav>
+</div>
+<div id="toast" class="toast" role="status"></div>
+<script src="local-api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
