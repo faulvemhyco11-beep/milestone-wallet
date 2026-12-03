@@ -73,6 +73,22 @@ public class Main {
                 }
             } else if (method.equals("DELETE") && path.equals("/api/events")) {
                 wallet.removeEvent(Integer.parseInt(f.get("id")));
+            } else if (path.startsWith("/api/plans")) {
+                String act = path.substring("/api/plans".length());
+                if (method.equals("DELETE")) {
+                    if (act.equals("/item")) wallet.removePlanItem(Integer.parseInt(f.get("planId")), Integer.parseInt(f.get("id")));
+                    else wallet.removePlan(Integer.parseInt(f.get("id")));
+                } else switch (act) {
+                    case "" -> wallet.addPlan(new Plan(f.get("name"), LocalDate.parse(f.get("start")),
+                        LocalDate.parse(f.get("end")), Double.parseDouble(f.get("target"))));
+                    case "/item" -> wallet.addPlanItem(Integer.parseInt(f.get("planId")), new PlanItem(f.get("name"),
+                        f.get("type"), LocalDate.parse(f.get("date")), Double.parseDouble(f.get("amount"))));
+                    case "/deposit" -> wallet.deposit(Integer.parseInt(f.get("id")), Double.parseDouble(f.get("amount")));
+                    case "/withdraw" -> wallet.withdraw(Integer.parseInt(f.get("id")), Integer.parseInt(f.get("item")),
+                        Double.parseDouble(f.get("amount")), f.getOrDefault("category", "Other"));
+                    case "/undo" -> wallet.undoPlan(Integer.parseInt(f.get("id")));
+                    default -> throw new IllegalArgumentException("Unknown action");
+                }
             } else if (method.equals("POST") && path.equals("/api/transactions/edit")) {
                 wallet.edit(Integer.parseInt(f.get("id")), Double.parseDouble(f.get("amount")),
                     f.getOrDefault("category", ""), f.getOrDefault("note", ""));

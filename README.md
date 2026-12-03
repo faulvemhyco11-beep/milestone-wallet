@@ -7,7 +7,7 @@ Expense and income tracker with budget milestones.
 
 Run the real Java version locally from this folder:
 
-    javac -encoding UTF-8 -d out src\Main.java src\Wallet.java src\Transaction.java src\Event.java src\PocketEntry.java src\Income.java src\Expense.java src\Milestone.java src\User.java
+    javac -encoding UTF-8 -d out src\Main.java src\Wallet.java src\Transaction.java src\Event.java src\PocketEntry.java src\Plan.java src\PlanItem.java src\Income.java src\Expense.java src\Milestone.java src\User.java
     java -cp out Main
 
 Then open http://localhost:8080

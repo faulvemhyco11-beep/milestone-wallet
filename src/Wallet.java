@@ -7,6 +7,7 @@ import java.util.*;
 public class Wallet {
     private final List<Transaction> list = new ArrayList<>();
     private final List<Event> events = new ArrayList<>();
+    private final List<Plan> plans = new ArrayList<>();
     private final Path file;
     private double budget = 20000;
 
@@ -53,6 +54,7 @@ public class Wallet {
         events.add(e); save();
     }
     public synchronized void removeEvent(int id) {
+        events.stream().filter(e -> e.getId() == id).forEach(e -> unlock(e.getEntries()));
         events.removeIf(e -> e.getId() == id);   // money in the pocket goes back to the main balance
         for (Transaction t : list) if (t.getEventId() == id) t.setEventId(0);
         save();
@@ -63,7 +65,8 @@ public class Wallet {
     }
 
     private double available() {
-        return total("income", false) - total("expense", false) - events.stream().mapToDouble(Event::balance).sum();
+        return total("income", false) - total("expense", false) - events.stream().mapToDouble(Event::balance).sum()
+            - plans.stream().mapToDouble(Plan::balance).sum();
     }
 
     public synchronized void allocate(int id, double a) {
@@ -137,6 +140,75 @@ public class Wallet {
         return s.toString();
     }
 
+    // ---------- savings plans ----------
+    private Plan findPlan(int id) {
+        return plans.stream().filter(p -> p.getId() == id).findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("Plan not found"));
+    }
+    /** After a pocket or plan is deleted, its expenses become normal expenses again. */
+    private void unlock(List<PocketEntry> entries) {
+        Set<Integer> ids = new HashSet<>();
+        for (PocketEntry e : entries) ids.add(e.getId());
+        for (Transaction t : list) if (ids.contains(t.getPocketEntryId())) t.setPocketEntryId(0);
+    }
+    public synchronized void addPlan(Plan p) {
+        need(!p.getName().isBlank(), "Plan name is required");
+        need(p.getTarget() > 0, "Target must be more than 0");
+        need(p.getEnd().isAfter(p.getStart()), "End date must be after the start date");
+        plans.add(p); save();
+    }
+    public synchronized void removePlan(int id) {
+        unlock(findPlan(id).getEntries());
+        plans.removeIf(p -> p.getId() == id);   // money left in the plan goes back to the main balance
+        save();
+    }
+    public synchronized void addPlanItem(int planId, PlanItem it) {
+        Plan p = findPlan(planId);
+        need(!it.getName().isBlank(), "Event name is required");
+        need(it.getAmount() > 0, "Planned amount must be more than 0");
+        need(!it.getDate().isBefore(p.getStart()) && !it.getDate().isAfter(p.getEnd()),
+            "The event date must be inside the plan dates");
+        p.addItem(it); save();
+    }
+    public synchronized void removePlanItem(int planId, int itemId) {
+        Plan p = findPlan(planId);
+        need(!p.isDone(itemId), "Undo the withdrawal first.");
+        p.removeItem(itemId); save();
+    }
+    public synchronized void deposit(int id, double a) {
+        Plan p = findPlan(id);
+        need(a > 0, "Amount must be more than 0");
+        need(a <= available() + 0.001, "Not enough money in your main wallet");
+        p.addEntry(new PocketEntry("deposit", a, "", 0)); save();
+    }
+    public synchronized void withdraw(int id, int itemId, double a, String category) {
+        Plan p = findPlan(id);
+        PlanItem it = p.findItem(itemId);
+        need(a > 0, "Amount must be more than 0");
+        need(!p.isDone(itemId), "Already withdrawn for this event. Undo it first.");
+        need(a <= p.balance() + 0.001, "Not enough money in this plan");
+        String cat = category == null || category.isBlank() ? "Other" : category;
+        PocketEntry en = new PocketEntry("withdraw", a, it.getName(), itemId);
+        p.addEntry(en);
+        Transaction t = new Expense(a, cat, it.getName(), LocalDate.now());   // a real expense
+        t.setPocketEntryId(en.getId());
+        list.add(t); save();
+    }
+    public synchronized void undoPlan(int id) {
+        Plan p = findPlan(id);
+        PocketEntry e = p.latest();
+        need(e != null, "Nothing to undo");
+        if (e.getKind().equals("withdraw")) list.removeIf(t -> t.getPocketEntryId() == e.getId());
+        e.setUndone(true); save();
+    }
+    private String planEntriesJson(Plan p) {
+        StringBuilder s = new StringBuilder();
+        List<PocketEntry> es = p.getEntries();
+        for (int i = es.size() - 1; i >= 0; i--)
+            s.append(s.length() > 0 ? "," : "").append(es.get(i).toJson(!es.get(i).isUndone() && p.latest() == es.get(i)));
+        return s.toString();
+    }
+
     // ---------- totals and JSON ----------
     private double total(String type, boolean thisMonthOnly) {
         YearMonth now = YearMonth.now();
@@ -147,7 +219,8 @@ public class Wallet {
 
     public synchronized String toJson() {
         double inc = total("income", false), exp = total("expense", false), spent = total("expense", true);
-        double inPockets = events.stream().mapToDouble(Event::balance).sum();
+        double inPockets = events.stream().mapToDouble(Event::balance).sum()
+            + plans.stream().mapToDouble(Plan::balance).sum();   // money set aside in pockets and plans
         double balance = inc - exp - inPockets;
         StringBuilder b = new StringBuilder("{\"balance\":" + balance + ",\"income\":" + inc + ",\"expense\":" + exp
             + ",\"pockets\":" + inPockets + ",\"spent\":" + spent + ",\"budget\":" + budget + ",\"budgetMilestones\":[");
@@ -180,6 +253,10 @@ public class Wallet {
             b.append(i > 0 ? "," : "").append(ev.toJson(evSpent, entriesJson(ev)));
         }
 
+        b.append("],\"plans\":[");
+        for (int i = 0; i < plans.size(); i++)
+            b.append(i > 0 ? "," : "").append(plans.get(i).toJson(planEntriesJson(plans.get(i))));
+
         b.append("],\"transactions\":[");
         for (int i = list.size() - 1; i >= 0; i--)
             b.append(list.get(i).toJson()).append(i > 0 ? "," : "");
@@ -194,6 +271,15 @@ public class Wallet {
             lines.add("event|" + e.getId() + "|" + e.getName() + "|" + e.getType() + "|" + e.getTarget() + "|" + e.getDate());
             for (PocketEntry x : e.getEntries())
                 lines.add("entry|" + x.getId() + "|" + e.getId() + "|" + x.getKind() + "|" + x.getAmount() + "|"
+                    + x.getDate() + "|" + x.getNote() + "|" + x.getLinkId() + "|" + x.isUndone());
+        }
+        for (Plan pl : plans) {
+            lines.add("plan|" + pl.getId() + "|" + pl.getName() + "|" + pl.getStart() + "|" + pl.getEnd() + "|" + pl.getTarget());
+            for (PlanItem it : pl.getItems())
+                lines.add("item|" + it.getId() + "|" + pl.getId() + "|" + it.getName() + "|" + it.getType()
+                    + "|" + it.getDate() + "|" + it.getAmount());
+            for (PocketEntry x : pl.getEntries())
+                lines.add("pentry|" + x.getId() + "|" + pl.getId() + "|" + x.getKind() + "|" + x.getAmount() + "|"
                     + x.getDate() + "|" + x.getNote() + "|" + x.getLinkId() + "|" + x.isUndone());
         }
         for (Transaction t : list)
@@ -215,6 +301,18 @@ public class Wallet {
                     if (p.length == 7 && Double.parseDouble(p[6]) > 0)
                         ev.addEntry(new PocketEntry("allocate", Double.parseDouble(p[6]), "", 0));
                     events.add(ev);
+                } else if (p[0].equals("plan") && p.length == 6) {
+                    plans.add(new Plan(Integer.parseInt(p[1]), p[2], LocalDate.parse(p[3]), LocalDate.parse(p[4]),
+                        Double.parseDouble(p[5])));
+                } else if (p[0].equals("item") && p.length == 7) {
+                    int pid = Integer.parseInt(p[2]);
+                    PlanItem it = new PlanItem(Integer.parseInt(p[1]), p[3], p[4], LocalDate.parse(p[5]), Double.parseDouble(p[6]));
+                    plans.stream().filter(x -> x.getId() == pid).findFirst().ifPresent(x -> x.addItem(it));
+                } else if (p[0].equals("pentry") && p.length == 9) {
+                    int pid = Integer.parseInt(p[2]);
+                    PocketEntry x = new PocketEntry(Integer.parseInt(p[1]), p[3], Double.parseDouble(p[4]),
+                        LocalDate.parse(p[5]), p[6], Integer.parseInt(p[7]), Boolean.parseBoolean(p[8]));
+                    plans.stream().filter(pl -> pl.getId() == pid).findFirst().ifPresent(pl -> pl.addEntry(x));
                 } else if (p[0].equals("entry") && p.length == 9) {
                     int eid = Integer.parseInt(p[2]);
                     PocketEntry x = new PocketEntry(Integer.parseInt(p[1]), p[3], Double.parseDouble(p[4]),

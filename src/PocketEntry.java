@@ -28,7 +28,7 @@ public class PocketEntry {
     /** Plus when money comes into the pocket, minus when it leaves. */
     public double signed() {
         return switch (kind) {
-            case "allocate", "transfer_in" -> amount;
+            case "allocate", "transfer_in", "deposit" -> amount;
             default -> -amount;
         };
     }

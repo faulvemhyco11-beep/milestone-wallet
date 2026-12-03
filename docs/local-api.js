@@ -9,6 +9,7 @@
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   db = db || {budget: 20000, next: 1, tx: []};
   db.events = db.events || []; db.nextEv = db.nextEv || 1; db.nextEntry = db.nextEntry || 1;
+  db.plans = db.plans || []; db.nextPlan = db.nextPlan || 1; db.nextItem = db.nextItem || 1;
   db.events.forEach(e => {   // upgrade data saved by the older version (it had "saved")
     if (!e.entries) {
       e.entries = [];
@@ -25,7 +26,13 @@
   const sumTx = (type, month) => db.tx.filter(t => t.type === type && (!month || ym(t.date) === ym(today())))
     .reduce((s, t) => s + t.amount, 0);
   const inPockets = () => db.events.reduce((s, e) => s + bal(e), 0);
-  const available = () => sumTx('income') - sumTx('expense') - inPockets();
+  const pbal = p => p.entries.filter(x => !x.undone).reduce((s, x) => s + (x.kind === 'deposit' ? x.amount : -x.amount), 0);
+  const pdep = p => p.entries.filter(x => !x.undone && x.kind === 'deposit').reduce((s, x) => s + x.amount, 0);
+  const wdFor = (p, id) => p.entries.filter(x => !x.undone && x.kind === 'withdraw' && x.linkId === id).reduce((s, x) => s + x.amount, 0);
+  const itemDone = (p, id) => p.entries.some(x => !x.undone && x.kind === 'withdraw' && x.linkId === id);
+  const platest = p => p.entries.filter(x => !x.undone).slice(-1)[0];
+  const inPlans = () => db.plans.reduce((s, p) => s + pbal(p), 0);
+  const available = () => sumTx('income') - sumTx('expense') - inPockets() - inPlans();
   const partner = (e, x) => x.linkId ? db.events.map(latest).find(o => o && o !== x && o.linkId === x.linkId) : null;
   const canUndo = (e, x) => !x.undone && latest(e) === x && (!x.linkId || !!partner(e, x));
   const ms = (name, cur, target) => ({name, current: cur, target,
@@ -33,7 +40,7 @@
 
   function summary() {
     const inc = sumTx('income'), exp = sumTx('expense'), spent = sumTx('expense', true);
-    const pockets = inPockets(), balance = inc - exp - pockets, cats = {};
+    const pockets = inPockets() + inPlans(), balance = inc - exp - pockets, cats = {};
     db.tx.filter(t => t.type === 'expense' && ym(t.date) === ym(today()))
       .forEach(t => cats[t.category] = (cats[t.category] || 0) + t.amount);
     return {balance, income: inc, expense: exp, pockets, spent, budget: db.budget,
@@ -48,7 +55,90 @@
           daysLeft: Math.round((new Date(e.date) - new Date(today())) / 864e5),
           entries: [...e.entries].reverse().map(x => ({...x, canUndo: canUndo(e, x)}))};
       }),
+      plans: db.plans.map(planJson),
       transactions: [...db.tx].reverse().map(t => ({...t, fromPocket: !!t.entryId}))};
+  }
+
+  function planJson(p) {
+    const day = 864e5, now = today(), dep = pdep(p);
+    const cost = i => itemDone(p, i.id) ? wdFor(p, i.id) : i.amount;
+    const req = p.target + p.items.reduce((s, i) => s + cost(i), 0), need = Math.max(0, req - dep);
+    const daysLeft = Math.round((new Date(p.end) - new Date(now)) / day);
+    const total = Math.max(1, Math.round((new Date(p.end) - new Date(p.start)) / day));
+    const elapsed = Math.max(0, Math.min(total, Math.round((new Date(now) - new Date(p.start)) / day)));
+    const expected = req * elapsed / total;
+    const status = need <= 0.001 ? 'done' : dep + 0.5 >= expected ? 'ontrack' : 'behind';
+    return {id: p.id, name: p.name, start: p.start, end: p.end, target: p.target, balance: pbal(p), deposited: dep,
+      withdrawn: p.entries.filter(x => !x.undone && x.kind === 'withdraw').reduce((s, x) => s + x.amount, 0),
+      required: req, need, perWeek: daysLeft > 0 ? need / Math.ceil(daysLeft / 7) : need,
+      behindBy: Math.max(0, expected - dep), percent: Math.round(Math.min(100, req > 0 ? dep / req * 100 : 0)), status, daysLeft,
+      items: [...p.items].sort((a, b) => a.date.localeCompare(b.date)).map(i => ({...i, done: itemDone(p, i.id),
+        withdrawn: wdFor(p, i.id), daysLeft: Math.round((new Date(i.date) - new Date(now)) / day)})),
+      entries: [...p.entries].reverse().map(x => ({...x, canUndo: !x.undone && platest(p) === x}))};
+  }
+
+  function planApi(method, act, f) {
+    const find = id => db.plans.find(x => x.id === parseInt(id));
+    if (method === 'DELETE') {
+      if (act === '/item') {
+        const pl = find(f.planId);
+        if (!pl) return 'Plan not found';
+        if (itemDone(pl, parseInt(f.id))) return 'Undo the withdrawal first.';
+        pl.items = pl.items.filter(i => i.id !== parseInt(f.id));
+        return '';
+      }
+      db.plans.filter(x => x.id === parseInt(f.id)).forEach(pl => {
+        const ids = pl.entries.map(x => x.id);
+        db.tx.forEach(t => { if (ids.includes(t.entryId)) t.entryId = 0; });
+      });
+      db.plans = db.plans.filter(x => x.id !== parseInt(f.id));
+      return '';
+    }
+    if (act === '') {
+      const t = parseFloat(f.target), name = (f.name || '').trim().slice(0, 40);
+      if (!name) return 'Plan name is required';
+      if (!(t > 0)) return 'Target must be more than 0';
+      if (!f.start || !f.end || f.end <= f.start) return 'End date must be after the start date';
+      db.plans.push({id: db.nextPlan++, name, start: f.start, end: f.end, target: t, items: [], entries: []});
+      return '';
+    }
+    const pl = find(f.planId || f.id), a = parseFloat(f.amount);
+    if (!pl) return 'Plan not found';
+    if (act === '/undo') {
+      const x = platest(pl);
+      if (!x) return 'Nothing to undo';
+      if (x.kind === 'withdraw') db.tx = db.tx.filter(t => t.entryId !== x.id);
+      x.undone = true;
+      return '';
+    }
+    if (!(a > 0)) return 'Amount must be more than 0';
+    const add = (kind, note, linkId) => {
+      const x = {id: db.nextEntry++, kind, amount: a, date: today(), note, linkId, undone: false};
+      pl.entries.push(x); return x;
+    };
+    if (act === '/item') {
+      const name = (f.name || '').trim().slice(0, 40);
+      if (!name) return 'Event name is required';
+      if (!f.date || f.date < pl.start || f.date > pl.end) return 'The event date must be inside the plan dates';
+      pl.items.push({id: db.nextItem++, name, type: f.type || 'Custom', date: f.date, amount: a});
+      return '';
+    }
+    if (act === '/deposit') {
+      if (a > available() + 0.001) return 'Not enough money in your main wallet';
+      add('deposit', '', 0);
+      return '';
+    }
+    if (act === '/withdraw') {
+      const it = pl.items.find(i => i.id === parseInt(f.item));
+      if (!it) return 'Planned event not found';
+      if (itemDone(pl, it.id)) return 'Already withdrawn for this event. Undo it first.';
+      if (a > pbal(pl) + 0.001) return 'Not enough money in this plan';
+      const x = add('withdraw', it.name, it.id);
+      db.tx.push({id: db.next++, type: 'expense', amount: a, category: f.category || 'Other', note: it.name,
+        date: today(), eventId: 0, entryId: x.id});
+      return '';
+    }
+    return 'Unknown action';
   }
 
   function pocket(act, f) {
@@ -108,6 +198,10 @@
       db.tx.push({id: db.next++, type: f.type === 'income' ? 'income' : 'expense', amount: a,
         category: f.category || 'Other', note: (f.note || '').slice(0, 60), date: today(), eventId: parseInt(f.eventId) || 0});
       save();
+    } else if (p.startsWith('/api/plans')) {
+      const err = planApi(method, p.slice(10), f);
+      if (err) return reply({error: err}, 400);
+      save();
     } else if (method === 'POST' && p === '/api/transactions/edit') {
       const tx = db.tx.find(t => t.id === parseInt(f.id)), a = parseFloat(f.amount);
       if (!tx) return reply({error: 'Transaction not found'}, 400);
@@ -132,6 +226,8 @@
       if (err) return reply({error: err}, 400);
       save();
     } else if (method === 'DELETE' && p === '/api/events') {
+      const gone = db.events.find(e => e.id === parseInt(f.id));
+      if (gone) { const ids = gone.entries.map(x => x.id); db.tx.forEach(t => { if (ids.includes(t.entryId)) t.entryId = 0; }); }
       db.events = db.events.filter(e => e.id !== parseInt(f.id));
       db.tx.forEach(t => { if (t.eventId === parseInt(f.id) && !t.entryId) t.eventId = 0; }); save();
     } else if (method === 'DELETE' && p === '/api/transactions') {

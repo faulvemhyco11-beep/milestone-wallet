@@ -72,6 +72,7 @@ function render(d) {
      <div class="meter"><i style="width:${m.percent}%"></i></div></div>`).join('');
   chart(d.categories);
   renderEvents(d.events);
+  renderPlans(d.plans || []);
   lastData = d;
   fillFilters(); renderTx(); renderReport(); renderReminders(d.events);
 }
@@ -79,7 +80,7 @@ function render(d) {
 let lastEvents = [];
 const openHist = new Set();
 const CATS = ['Food', 'Transport', 'Bills', 'Shopping', 'Health', 'Other'];
-const SIGN = {allocate: 1, transfer_in: 1, return: -1, transfer_out: -1, spend: -1};
+const SIGN = {allocate: 1, transfer_in: 1, return: -1, transfer_out: -1, spend: -1, deposit: 1, withdraw: -1};
 
 function entryHtml(x, evId) {
   const plus = SIGN[x.kind] > 0;
@@ -250,6 +251,105 @@ $('txList').onsubmit = async e => {
   const f = e.target;
   if (await api('/api/transactions/edit', 'POST', {id: f.dataset.id, amount: f.elements.amount.value,
       category: f.elements.category.value, note: f.elements.note.value})) { editId = 0; renderTx(); toast('Transaction updated'); }
+};
+const openPlanHist = new Set();
+let lastPlans = [], wd = null;   // wd = the planned event whose withdraw box is open
+const TYPES = ['Christmas', 'Birthday', "Valentine's Day", 'Anniversary', 'Travel', 'Emergency Fund', 'Custom'];
+const TYPE_CAT = {Christmas: 'Shopping', Birthday: 'Shopping', "Valentine's Day": 'Shopping', Anniversary: 'Shopping', Travel: 'Transport', 'Emergency Fund': 'Bills'};
+const fmtDate = d => new Date(d + 'T00:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+
+function planEntryHtml(x, pid) {
+  const plus = SIGN[x.kind] > 0;
+  const text = x.kind === 'deposit' ? 'Saved from wallet' : 'Withdrawn for ' + esc(x.note);
+  return `<li class="${x.undone ? 'undone' : ''}"><span class="dot ${plus ? 'income' : 'expense'}">${plus ? '+' : '−'}</span>
+    <span class="info"><b>${text}${x.undone ? ' (undone)' : ''}</b><small>${x.date}</small></span>
+    <span class="amt ${plus ? 'income' : 'expense'}">${plus ? '+' : '−'}${peso(x.amount)}</span>
+    ${x.canUndo ? `<button class="btn ghost small" data-pundo="${pid}">Undo</button>` : ''}</li>`;
+}
+
+function itemHtml(p, it) {
+  let state, act = '';
+  if (it.done) state = `Done · withdrawn ${peso(it.withdrawn)}`;
+  else {
+    state = it.daysLeft < 0 ? 'Date passed' : it.daysLeft === 0 ? 'Today' : `in ${it.daysLeft} days`;
+    act = wd && wd.plan === p.id && wd.item === it.id
+      ? `<form class="wd" data-plan="${p.id}" data-item="${it.id}" data-type="${esc(it.type)}"><input type="number" name="amount" step="0.01" min="0.01" value="${it.amount}" aria-label="Amount to withdraw" required><button class="btn small">Withdraw</button><button type="button" class="btn ghost small" data-wdcancel="1">Cancel</button></form>`
+      : `<span><button class="btn ghost small" data-wd="${p.id}:${it.id}">Withdraw</button><button class="del" aria-label="Remove event" data-itemdel="${p.id}:${it.id}">×</button></span>`;
+  }
+  return `<li class="${it.done ? 'doneitem' : ''}"><span class="info"><b>${esc(it.name)}</b><small>${fmtDate(it.date)} · ${state} · planned ${peso(it.amount)}</small></span>${act}</li>`;
+}
+
+function renderPlans(plans) {
+  lastPlans = plans;
+  $('planList').innerHTML = plans.length ? plans.map(p => {
+    const badge = p.status === 'done' ? '<span class="badge ok">Goal reached</span>'
+      : p.status === 'ontrack' ? '<span class="badge ok">On track</span>' : `<span class="badge late">Behind by ${peso(p.behindBy)}</span>`;
+    const when = p.daysLeft < 0 ? 'Plan ended' : p.daysLeft === 0 ? 'Ends today' : p.daysLeft + ' days left';
+    const open = openPlanHist.has(p.id);
+    const tip = p.status === 'done' ? 'You saved enough for your goal and all planned events.'
+      : p.daysLeft > 0 ? `Save about <b>${peso(p.perWeek)}</b> a week to finish on time.` : `You still need ${peso(p.need)}.`;
+    return `<div class="ev"><div class="evh"><div><h3>${esc(p.name)}</h3><small>${fmtDate(p.start)} → ${fmtDate(p.end)} · ${when}</small></div>
+      <button class="del" aria-label="Delete plan" data-plandel="${p.id}">×</button></div>
+      <div>${badge}</div>
+      <div class="ms"><div><span>Saved ${peso(p.deposited)} of ${peso(p.required)} needed</span><span>${p.percent}%</span></div>
+      <div class="meter"><i style="width:${p.percent}%"></i></div></div>
+      <div class="pstats"><span>In plan <b>${peso(p.balance)}</b></span><span>Withdrawn <b>${peso(p.withdrawn)}</b></span></div>
+      <p class="muted">${tip} Goal to keep at the end: ${peso(p.target)}.</p>
+      <h4>Planned events</h4>
+      <ul class="list tl">${p.items.length ? p.items.map(it => itemHtml(p, it)).join('') : '<li class="empty">No events yet. Add one below.</li>'}</ul>
+      <form class="pform itemform" data-plan="${p.id}">
+        <select name="type" aria-label="Event type">${TYPES.map(t => `<option>${esc(t)}</option>`).join('')}</select>
+        <input type="date" name="date" min="${p.start}" max="${p.end}" aria-label="Event date" required>
+        <input type="text" name="name" maxlength="40" placeholder="Event name (needed for Custom)" aria-label="Event name">
+        <input type="number" name="amount" step="0.01" min="0.01" placeholder="Planned amount (₱)" aria-label="Planned amount" required>
+        <button class="btn ghost">Add event to plan</button>
+      </form>
+      <form class="pform depform" data-plan="${p.id}">
+        <input type="number" name="amount" step="0.01" min="0.01" placeholder="Amount to save (₱)" aria-label="Amount to save" required>
+        <button class="btn">Add savings</button>
+      </form>
+      <button class="link" data-phist="${p.id}">${open ? 'Hide' : 'Show'} history (${p.entries.length})</button>
+      <ul class="list hist" ${open ? '' : 'hidden'}>${p.entries.length ? p.entries.map(x => planEntryHtml(x, p.id)).join('') : '<li class="empty">No activity yet.</li>'}</ul></div>`;
+  }).join('') : '<p class="empty">No savings plan yet. Create one above.</p>';
+}
+
+$('planForm').onsubmit = async e => {
+  e.preventDefault();
+  if (await api('/api/plans', 'POST', new FormData(e.target))) { e.target.reset(); toast('Plan created'); }
+};
+$('planList').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, d = f.dataset;
+  if (f.classList.contains('wd')) {
+    const body = {id: d.plan, item: d.item, amount: f.elements.amount.value, category: TYPE_CAT[d.type] || 'Other'};
+    if (await api('/api/plans/withdraw', 'POST', body)) { wd = null; renderPlans(lastPlans); toast('Withdrawn and saved as an expense'); }
+  } else if (f.classList.contains('itemform')) {
+    const data = new FormData(f);
+    data.set('planId', d.plan);
+    if (!data.get('name').trim()) {
+      if (data.get('type') === 'Custom') { toast('Type a name for your custom event'); return; }
+      data.set('name', data.get('type'));
+    }
+    if (await api('/api/plans/item', 'POST', data)) toast('Event added to the plan');
+  } else if (await api('/api/plans/deposit', 'POST', {id: d.plan, amount: f.elements.amount.value})) toast('Savings added');
+};
+$('planList').onclick = async e => {
+  const t = e.target.dataset;
+  if (t.wd) { const [p, i] = t.wd.split(':').map(Number); wd = {plan: p, item: i}; renderPlans(lastPlans); return; }
+  if (t.wdcancel) { wd = null; renderPlans(lastPlans); return; }
+  if (t.phist) {
+    const id = Number(t.phist);
+    openPlanHist.has(id) ? openPlanHist.delete(id) : openPlanHist.add(id);
+    renderPlans(lastPlans); return;
+  }
+  if (t.pundo) { if (await api('/api/plans/undo', 'POST', {id: t.pundo})) toast('Last activity undone'); return; }
+  if (t.itemdel) {
+    const [p, i] = t.itemdel.split(':');
+    if (await api(`/api/plans/item?planId=${p}&id=${i}`, 'DELETE')) toast('Event removed from the plan');
+    return;
+  }
+  if (t.plandel && confirm('Delete this plan? Money left in it goes back to your main balance.')
+      && await api('/api/plans?id=' + t.plandel, 'DELETE')) toast('Plan deleted');
 };
 $('txForm').onsubmit = async e => {
   e.preventDefault();

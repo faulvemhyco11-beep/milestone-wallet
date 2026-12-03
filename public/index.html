@@ -98,6 +98,19 @@
     <div id="eventList" class="events"></div>
   </section>
 
+  <section class="card v-goals wide">
+    <h2>Savings plans</h2>
+    <p class="muted">Pick a start and end date, then add the events that will happen in between, like Christmas or a birthday. Save a little at a time and take money out when each event comes.</p>
+    <form id="planForm" class="stack evform">
+      <input type="text" name="name" maxlength="40" placeholder="Plan name (e.g. Dec to Mar savings)" required>
+      <input type="number" name="target" step="0.01" min="1" placeholder="Goal to keep at the end (₱)" required>
+      <input type="date" name="start" aria-label="Start date" required>
+      <input type="date" name="end" aria-label="End date" required>
+      <button class="btn">Create plan</button>
+    </form>
+    <div id="planList" class="plans"></div>
+  </section>
+
   <section class="card v-goals">
     <h2>Monthly report</h2>
     <select id="rmonth" aria-label="Report month"></select>
